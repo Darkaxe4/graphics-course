@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "scene.glsl"
+#include "meter.glsl"
+layout(local_size_x = 1) in;
+void main()
+{
+  vec2 bounds = rangeEV();
+  float sum = 0., count = 0.;
+  for (int i = 0; i < 100; i++)
+  {
+    float ev = mix(bounds.x, bounds.y, (float(i) + .5) / 100.);
+    sum += ev * float(meter.bins[i]);
+    count += float(meter.bins[i]);
+  }
+  float target = clamp(.24 / exp2(sum / max(count, 1.)), .03, 16.);
+  meter.exposure = mix(meter.exposure, target, 1. - exp(-2. * u.post.z));
+}

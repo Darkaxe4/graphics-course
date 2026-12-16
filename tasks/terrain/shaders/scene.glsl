@@ -1,0 +1,12 @@
+layout(std430, binding = 0) readonly buffer Scene
+{
+  mat4 vp, inv;
+  vec4 eye, sun, detail;
+}
+u;
+layout(binding = 1) uniform sampler2D terrain;
+layout(binding = 2) uniform sampler2DArray biomes;
+float elevation(vec2 p)
+{
+  return textureLod(terrain, p / 200. + .5, 0).r;
+}
