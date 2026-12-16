@@ -1,0 +1,62 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "scene.glsl"
+#define GENERATE_BLADES
+#include "blade.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(std430, binding = 16) buffer Indirect
+{
+  uint indices, count, first, offset, start;
+};
+layout(binding = 17) uniform sampler2D maskTex;
+float hash(uint x)
+{
+  x ^= x >> 16;
+  x *= 0x7feb352du;
+  x ^= x >> 15;
+  x *= 0x846ca68bu;
+  x ^= x >> 16;
+  return float(x >> 8) / 16777216.;
+}
+// Match the two triangles of each terrain quad even on steep slopes.
+float ground(vec2 p)
+{
+  float stepSize = 200. / 256.;
+  vec2 cell = (p + 100.) / stepSize;
+  vec2 a = floor(cell) * stepSize - 100., f = fract(cell);
+  if (f.x + f.y > 1.)
+  {
+    a += stepSize;
+    stepSize = -stepSize;
+    f = 1. - f;
+  }
+  return dot(
+    vec3(1. - f.x - f.y, f),
+    vec3(elevation(a), elevation(a + vec2(stepSize, 0)), elevation(a + vec2(0, stepSize))));
+}
+void main()
+{
+  ivec2 cell = ivec2(floor(u.eye.xz / .125)) + ivec2(gl_GlobalInvocationID.xy) - 256;
+  uint k = uint(cell.x) * 73856093u ^ uint(cell.y) * 19349663u;
+  vec2 p = (vec2(cell) + vec2(hash(k), hash(k + 1))) * .125;
+  if (any(greaterThan(abs(p), vec2(100))))
+    return;
+  float dist = distance(p, u.eye.xz);
+  if (dist > u.grass.z)
+    return;
+  float h = ground(p);
+  float prob = smoothstep(.8, 3., h) * (1. - smoothstep(11., 16., h));
+  prob *= 1. - smoothstep(.45, 1., dist / u.grass.z);
+  prob *= .14 + .86 * textureLod(maskTex, p * .13, 0).r;
+  if (hash(k + 2) >= u.grass.x * prob)
+    return;
+  vec3 root = vec3(p.x, h - .01, p.y);
+  vec4 c = u.vp * vec4(root, 1);
+  float margin = 4. * (u.grass.y + u.wind.y);
+  if (any(greaterThan(abs(c.xy), vec2(c.w + margin))) || c.z < -margin || c.z > c.w + margin)
+    return;
+  uint id = atomicAdd(count, 1);
+  blades[id].rootHeight = vec4(root, u.grass.y * (.55 + .6 * hash(k + 3)));
+  blades[id].shape = vec4(
+    .012 + .02 * hash(k + 4), 6.283 * hash(k + 5), .72 + .5 * hash(k + 6), 6.283 * hash(k + 7));
+}
