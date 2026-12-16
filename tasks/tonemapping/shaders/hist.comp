@@ -1,0 +1,22 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "meter.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+shared uint bins[100];
+void main()
+{
+  uint i = gl_LocalInvocationIndex;
+  if (i < 100)
+    bins[i] = 0;
+  barrier();
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (all(lessThan(p, textureSize(hdr, 0))))
+  {
+    vec2 limits = rangeEV();
+    int b = int(100. * (log2(luminance(p)) - limits.x) / (limits.y - limits.x));
+    atomicAdd(bins[clamp(b, 0, 99)], 1);
+  }
+  barrier();
+  if (i < 100 && bins[i] != 0)
+    atomicAdd(meter.bins[i], bins[i]);
+}

@@ -1,0 +1,27 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "meter.glsl"
+layout(local_size_x = 16, local_size_y = 16) in;
+shared uint lo, hi;
+void main()
+{
+  if (gl_LocalInvocationIndex == 0)
+  {
+    lo = 0xffffffffu;
+    hi = 0;
+  }
+  barrier();
+  ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+  if (all(lessThan(p, textureSize(hdr, 0))))
+  {
+    uint v = floatBitsToUint(luminance(p));
+    atomicMin(lo, v);
+    atomicMax(hi, v);
+  }
+  barrier();
+  if (gl_LocalInvocationIndex == 0)
+  {
+    atomicMin(meter.lo, lo);
+    atomicMax(meter.hi, hi);
+  }
+}
